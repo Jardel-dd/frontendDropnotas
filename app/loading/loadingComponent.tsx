@@ -3,8 +3,6 @@
 import './LoadingScreen.css';
 import React from 'react';
 import ReactDOM from 'react-dom';
-import { useRive } from '@rive-app/react-canvas';
-import loadingLogoDropDesk from '@/src/rives/dropdesk.riv';
 import { useTheme } from '../components/isDarkMode/isDarkMode';
 
 interface LoadingScreenProps {
@@ -36,14 +34,6 @@ function LoadingScreenComponent({
     const [containerSize, setContainerSize] = React.useState<ContainerSize>({
         width: 0,
         height: 0
-    });
-
-    const { RiveComponent } = useRive({
-        src: loadingLogoDropDesk,
-        autoplay: false,
-        onRiveReady: (rive) => {
-            rive.play('loading-grey');
-        }
     });
 
     React.useEffect(() => {
@@ -142,8 +132,15 @@ function LoadingScreenComponent({
                 '--loading-text-size': `${textSize}rem`
             } as React.CSSProperties}
         >
-            <div className="loading-rive-shell" style={{ width: loaderSizeStyle, height: loaderSizeStyle, maxWidth: '100%' }}>
-                <RiveComponent className="loading-rive" />
+            <div
+                className="loading-brand-shell"
+                style={{ width: loaderSizeStyle, height: loaderSizeStyle, maxWidth: '100%' }}
+                role="status"
+                aria-label={loadingText ?? 'Carregando'}
+            >
+                <span className="loading-brand-track" aria-hidden="true" />
+                <span className="loading-brand-orbit" aria-hidden="true" />
+                <span className="loading-brand-logo" aria-hidden="true" />
             </div>
 
             {loadingText && (

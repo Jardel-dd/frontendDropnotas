@@ -58,7 +58,7 @@ export interface GenericColumn<T> {
     className?: string;
 }
 
-interface DataTableSelectableProps<T extends NfsEntity> {
+interface DataTableSelectableProps<T extends object> {
     data: T[];
     selected: T[];
     onSelectionChange: (selected: T[]) => void;
@@ -76,9 +76,10 @@ interface DataTableSelectableProps<T extends NfsEntity> {
     onExpandedRowsChange?: (rows: T[]) => void;
     rowExpansionTemplate?: (rowData: T) => React.ReactNode;
     showExpandButton?: boolean;
+    showSelection?: boolean;
 }
 
-export function DataTableSelectable<T extends NfsEntity>({
+export function DataTableSelectable<T extends object>({
     data,
     onSelectionChange,
     columns,
@@ -91,11 +92,12 @@ export function DataTableSelectable<T extends NfsEntity>({
     selected,
     extraActionsTemplate,
     className,
-    isRowSelectable = (rowData) => rowData.status_nota !== "REJEITADA",
+    isRowSelectable = () => true,
     expandedRows,
     onExpandedRowsChange,
     rowExpansionTemplate,
-    showExpandButton = false
+    showExpandButton = false,
+    showSelection = true
 }: DataTableSelectableProps<T>) {
     const isMobile = useIsMobile();
     const isDesktop = useIsDesktop();
@@ -168,7 +170,7 @@ export function DataTableSelectable<T extends NfsEntity>({
                         style={{ width: "3rem", textAlign: "center" }}
                     />
                 )}
-                {isDesktop && (
+                {showSelection && isDesktop && (
                     <Column
                         headerStyle={{ background: isDarkMode ? "#162A41" : "#EFF3F8" }}
                         header={
@@ -191,7 +193,7 @@ export function DataTableSelectable<T extends NfsEntity>({
                         style={{ width: "5px", textAlign: "center" }}
                     />
                 )}
-                {isMobile && (
+                {showSelection && isMobile && (
                     <Column
                         headerStyle={{ background: isDarkMode ? "#162A41" : "#EFF3F8", width: "10px", maxWidth: "15px" }}
                         header={

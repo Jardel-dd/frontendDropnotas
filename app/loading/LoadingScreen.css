@@ -21,7 +21,7 @@
     pointer-events: none;
 }
 
-.loading-rive-shell,
+.loading-brand-shell,
 .loading-text {
     position: relative;
     z-index: 1;
@@ -36,18 +36,50 @@
     border-radius: inherit;
 }
 
-.loading-rive-shell {
+.loading-brand-shell {
     width: min(100%, var(--loading-rive-size, 300px));
     height: var(--loading-rive-size, 300px);
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
+    position: relative;
+    isolation: isolate;
 }
 
-.loading-rive {
-    width: 100%;
-    height: 100%;
+.loading-brand-track,
+.loading-brand-orbit {
+    position: absolute;
+    border-radius: 50%;
+    pointer-events: none;
+}
+
+.loading-brand-track {
+    inset: 5%;
+    border: max(2px, calc(var(--loading-rive-size, 120px) * 0.018)) solid
+        color-mix(in srgb, var(--primary-color, #27ab83) 16%, transparent);
+}
+
+.loading-brand-orbit {
+    inset: 5%;
+    border: max(2px, calc(var(--loading-rive-size, 120px) * 0.018)) solid transparent;
+    border-top-color: var(--primary-color, #27ab83);
+    border-right-color: color-mix(in srgb, var(--primary-color, #27ab83) 52%, transparent);
+    filter: drop-shadow(0 0 0.35rem color-mix(in srgb, var(--primary-color, #27ab83) 48%, transparent));
+    animation: loading-brand-orbit 1.05s linear infinite;
+}
+
+.loading-brand-logo {
+    position: relative;
+    z-index: 1;
+    display: block;
+    width: 61%;
+    height: 61%;
+    background-color: var(--primary-color, #27ab83);
+    -webkit-mask: url('/layout/images/logoDrm.png') center / contain no-repeat;
+    mask: url('/layout/images/logoDrm.png') center / contain no-repeat;
+    filter: drop-shadow(0 0.4rem 0.65rem color-mix(in srgb, var(--primary-color, #27ab83) 30%, transparent));
+    animation: loading-brand-logo 1.45s ease-in-out infinite;
 }
 
 .loading-text {
@@ -56,6 +88,32 @@
     line-height: 1.4;
     max-width: min(100%, 32rem);
     word-break: break-word;
+}
+
+@keyframes loading-brand-orbit {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@keyframes loading-brand-logo {
+    0%,
+    100% {
+        opacity: 0.78;
+        transform: scale(0.92) translateY(2%);
+    }
+
+    50% {
+        opacity: 1;
+        transform: scale(1) translateY(-1%);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .loading-brand-orbit,
+    .loading-brand-logo {
+        animation: none;
+    }
 }
 
 @media (max-width: 768px) {

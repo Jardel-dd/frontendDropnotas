@@ -52,7 +52,8 @@ import { AppliedFiltersSummary } from '@/app/components/appliedFiltersSummary/Ap
 import { DetalPrestadorValoresEntity, DetalServiceEntity, ServiceEntity } from '@/app/entity/ServiceEntity';
 import { NOTA_SERVICO_DOWNLOAD_CONFIRM_GROUP, downloadArquivosButton, downloadPdfButton, downloadXmlButton } from '@/app/components/dataTableComponent/dataTableSelectAll';
 import { fetchFilteredVendedor, listTheVendedor } from '@/app/(main)/cadastro/vendedores/controller/controller';
-import { consumeNotaServicoFeedback, exportarPdfNotasServico, exportarXmlNotasServico, listNotaServico } from './controller/controller';
+import { consumeNotaServicoFeedback, emitirNotaServicoPreparada, exportarPdfNotasServico, exportarXmlNotasServico, listNotaServico } from './controller/controller';
+import { isEmissaoRapidaNfseAtivaHoje, setEmissaoRapidaNfseAtivaHoje } from './controller/emissaoRapida';
 import {
     advanceExportPdfProgress,
     finishExportPdfProgress,
@@ -328,6 +329,8 @@ const NotaServico: React.FC = () => {
     const [exportFormat, setExportFormat] = useState<'PDF' | 'XML'>(getExportPdfProgressState().formato);
     const [showAuthorizedNotaDialog, setShowAuthorizedNotaDialog] = useState(false);
     const [hideAuthorizedFeedbackToday, setHideAuthorizedFeedbackToday] = useState(false);
+    const [isEmissaoRapidaAtiva, setIsEmissaoRapidaAtiva] = useState(() => isEmissaoRapidaNfseAtivaHoje());
+    const [showEmissaoRapidaConfirmation, setShowEmissaoRapidaConfirmation] = useState(false);
     const [pendingNotaServicoFeedback, setPendingNotaServicoFeedback] = useState<{
         displayMode?: 'toast' | 'inline';
         severity: 'success' | 'warn' | 'error';
@@ -506,7 +509,10 @@ const NotaServico: React.FC = () => {
     ) => {
         const requestId = ++notaServicoSummaryRequestIdRef.current;
 
-        if (!hasActiveNotaServicoSummaryFilters(termo, filters)) {
+        // A busca textual ja filtra a listagem no backend. Nao percorremos todas
+        // as paginas apenas para recompor o resumo, pois isso multiplicaria as
+        // requisicoes a cada termo digitado.
+        if (!hasActiveNotaServicoSummaryFilters(termo, filters) || termo.trim()) {
             setNotaServicoSummary(buildCurrentPageNotaServicoSummary(firstPageData));
             return;
         }
@@ -604,7 +610,7 @@ const NotaServico: React.FC = () => {
         try {
             const data = await fetchNotaServicoPage(pageNumber, termo, filters);
             const summarySignature = buildNotaServicoSummarySignature(termo, filters);
-            const shouldUseAggregatedSummary = hasActiveNotaServicoSummaryFilters(termo, filters);
+            const shouldUseAggregatedSummary = hasActiveNotaServicoSummaryFilters(termo, filters) && !termo.trim();
             const shouldRefreshSummary =
                 !append &&
                 (
@@ -1274,7 +1280,26 @@ const NotaServico: React.FC = () => {
         const isValid = validatePrepararNfsDialog();
         if (!isValid) return;
         setLoadingPrepararNfs(true);
+        const prepararPayload = new PrepararNfs({
+            id_empresa: selectedEmpresaDialog!.id,
+            id_cliente: selectedPessoaDialog!.id,
+            id_servico: selectedServicoDialog!.id
+        });
+        const shouldEmitWithoutReview = isEmissaoRapidaNfseAtivaHoje();
+
         try {
+            if (shouldEmitWithoutReview) {
+                setShowDialogPreparaNfs(false);
+                const emissionResult = await emitirNotaServicoPreparada(prepararPayload, msgs, router);
+
+                // A emissao rapida acontece na propria tela de listagem. Como a rota
+                // nao muda, atualizamos a tabela explicitamente para exibir a nova NFS-e.
+                if (emissionResult.wasCreated) {
+                    await handleListNotaServico(0, searchTermRef.current, activeFiltersRef.current);
+                }
+                return;
+            }
+
             const query = new URLSearchParams({
                 id_empresa: String(selectedEmpresaDialog!.id),
                 id_cliente: String(selectedPessoaDialog!.id),
@@ -1284,8 +1309,29 @@ const NotaServico: React.FC = () => {
             setShowDialogPreparaNfs(false);
             router.push(`/notaServico/created?${query.toString()}`);
         } catch (error) {
+            msgs.current?.show({
+                severity: 'error',
+                summary: 'Atenção:',
+                detail: 'Não foi possível emitir a NFS-e automaticamente.',
+                life: 5000
+            });
+        } finally {
             setLoadingPrepararNfs(false);
         }
+    };
+    const handleEmissaoRapidaChange = (checked: boolean) => {
+        if (checked) {
+            setShowEmissaoRapidaConfirmation(true);
+            return;
+        }
+
+        setEmissaoRapidaNfseAtivaHoje(false);
+        setIsEmissaoRapidaAtiva(false);
+    };
+    const confirmEmissaoRapida = () => {
+        setEmissaoRapidaNfseAtivaHoje(true);
+        setIsEmissaoRapidaAtiva(true);
+        setShowEmissaoRapidaConfirmation(false);
     };
     const handleServico = (updatedServico: ServiceEntity) => {
         setServico(updatedServico);
@@ -2191,16 +2237,20 @@ const NotaServico: React.FC = () => {
                                 </div>
                             </div>
                         </div>
-                        <div className="flex align-items-start gap-2">
-                            <Checkbox
-                                inputId="hide-authorized-nota-feedback-today"
-                                checked={hideAuthorizedFeedbackToday}
-                                onChange={(event) => handleHideAuthorizedFeedbackTodayChange(Boolean(event.checked))}
-                            />
-                            <label htmlFor="hide-authorized-nota-feedback-today" className="cursor-pointer text-sm line-height-3">
-                                Não exibir este resumo novamente hoje.
-                            </label>
-                        </div>
+                        <div className="flex align-items-center gap-2">
+    <Checkbox
+        inputId="hide-authorized-nota-feedback-today"
+        checked={hideAuthorizedFeedbackToday}
+        onChange={(event) => handleHideAuthorizedFeedbackTodayChange(Boolean(event.checked))}
+    />
+
+    <label
+        htmlFor="hide-authorized-nota-feedback-today"
+        className="cursor-pointer text-sm line-height-3"
+    >
+        Não exibir este resumo novamente hoje.
+    </label>
+</div>
                     </div>
                 </Dialog>
                 <Dialog
@@ -2215,7 +2265,12 @@ const NotaServico: React.FC = () => {
                     onHide={handleClosePreparaNfsDialog}
                     footer={
                         <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', padding: '0.5rem' }}>
-                            <Button label="Preparar" style={{ boxShadow: 'none' }} disabled={disableConfirmarPrepararNfs} onClick={handleConfirmPreparaNfs} />
+                            <Button
+                                label={isEmissaoRapidaAtiva ? 'Preparar e emitir' : 'Preparar'}
+                                style={{ boxShadow: 'none' }}
+                                disabled={disableConfirmarPrepararNfs}
+                                onClick={handleConfirmPreparaNfs}
+                            />
                             <Button
                                 label="Cancelar"
                                 onClick={handleClosePreparaNfsDialog}
@@ -2361,6 +2416,78 @@ const NotaServico: React.FC = () => {
                                 </div>
                             </>
                         }
+                        <section className="nota-servico-emissao-rapida-card nota-servico-preparar-emissao-rapida" aria-labelledby="emissao-rapida-title">
+                            <div className="nota-servico-emissao-rapida-icon" aria-hidden="true">
+                                <i className="pi pi-bolt" />
+                            </div>
+                            <div className="nota-servico-emissao-rapida-content">
+                                <strong id="emissao-rapida-title">Agilize suas próximas emissões</strong>
+                                <div className="flex align-items-center gap-2 mt-1">
+                                    <Checkbox
+                                        inputId="emissao-rapida-nfse"
+                                        checked={isEmissaoRapidaAtiva}
+                                        onChange={(event) => handleEmissaoRapidaChange(Boolean(event.checked))}
+                                    />
+                                    <label htmlFor="emissao-rapida-nfse" className="cursor-pointer font-medium">
+                                        Emitir próximas notas sem revisão
+                                    </label>
+                                </div>
+                                <p>Válido somente hoje. As próximas notas serão preparadas e emitidas diretamente.</p>
+                            </div>
+                        </section>
+                    </div>
+                </Dialog>
+                <Dialog
+                    header={
+                        <div className="nota-servico-emissao-rapida-confirmation-header">
+                            <span className="nota-servico-emissao-rapida-confirmation-header-icon" aria-hidden="true">
+                                <i className="pi pi-bolt" />
+                            </span>
+                            <span>
+                                <strong>Ativar emissão sem revisão?</strong>
+                                <small>Válido somente até o fim do dia</small>
+                            </span>
+                        </div>
+                    }
+                    visible={showEmissaoRapidaConfirmation}
+                    className="nota-servico-emissao-rapida-confirmation-dialog"
+                    onHide={() => setShowEmissaoRapidaConfirmation(false)}
+                    draggable={false}
+                    dismissableMask
+                    breakpoints={{ '960px': '92vw' }}
+                    style={{ width: '34rem', maxWidth: '95vw' }}
+                    footer={
+                        <div className="nota-servico-emissao-rapida-confirmation-actions">
+                            <Button label="Ativar hoje" icon="pi pi-bolt" onClick={confirmEmissaoRapida} style={{ boxShadow: 'none' }} />
+                            <Button
+                                label="Cancelar"
+                                outlined
+                                severity="secondary"
+                                onClick={() => setShowEmissaoRapidaConfirmation(false)}
+                                style={{ boxShadow: 'none' }}
+                            />
+                        </div>
+                    }
+                >
+                    <div className="nota-servico-emissao-rapida-confirmation-content">
+                        <div className="emissao-rapida-alert">
+                            <span className="emissao-rapida-alert-icon" aria-hidden="true">
+                                <i className="pi pi-exclamation-triangle" />
+                            </span>
+                            <div>
+                                <strong>ATENÇÃO: emissão direta de NFS-e</strong>
+                                <p>Ao ativar esta função, você não poderá revisar ou alterar os dados da nota antes da emissão.</p>
+                            </div>
+                        </div>
+                        <div className="emissao-rapida-orientacoes">
+                            <span className="emissao-rapida-orientacoes-title">Nas próximas emissões</span>
+                            <ul>
+                                <li><i className="pi pi-building" aria-hidden="true" />A empresa selecionada será usada na emissão.</li>
+                                <li><i className="pi pi-user" aria-hidden="true" />O cliente ou fornecedor será usado sem conferência intermediária.</li>
+                                <li><i className="pi pi-briefcase" aria-hidden="true" />O serviço selecionado será preparado e emitido automaticamente.</li>
+                            </ul>
+                            <p className="emissao-rapida-orientacoes-note"><i className="pi pi-info-circle" aria-hidden="true" />Confira atentamente todas as seleções antes de continuar.</p>
+                        </div>
                     </div>
                 </Dialog>
                 <Dialog

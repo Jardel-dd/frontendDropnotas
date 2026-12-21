@@ -3,9 +3,12 @@ import api from '@/app/services/api';
 import { getToken } from '@/app/services/token';
 import { Messages } from 'primereact/messages';
 import { NfsEntity, PrepararNfs } from '@/app/entity/NfsEntity';
+import { EnderecoEntity } from '@/app/entity/enderecoEntity';
+import { DetalPrestadorEntity } from '@/app/entity/CompanyEntity';
+import { ContatoEntity, DetalTomadorEntity } from '@/app/entity/PessoaEntity';
 import { mapDateRangeToParams } from '@/app/components/calendarComponent/controller';
-import { DetalPrestadorValoresEntity } from '@/app/entity/ServiceEntity';
-import { CreatedNotaServicoResult, ExportarPdfNfsePayload, ListNotaServicoParams, NotaFiscalParams, NotaFiscalQueryParams, NotaServicoFeedback } from '../types/notaServico';
+import { DetalPrestadorValoresEntity, DetalServiceEntity } from '@/app/entity/ServiceEntity';
+import { createEmptyNfse, CreatedNotaServicoResult, ExportarPdfNfsePayload, ListNotaServicoParams, NotaFiscalParams, NotaFiscalQueryParams, NotaServicoFeedback } from '../types/notaServico';
 import { AppRouterInstance } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 
 const NOTA_SERVICO_FEEDBACK_KEY = 'notaServicoFeedback';
@@ -646,6 +649,73 @@ export const prepararNotaServico = async (prepararNfs: PrepararNfs, msgs: any) =
                 life: 5000
             });
     }
+};
+
+const buildEnderecoParaEmissao = (endereco?: Partial<EnderecoEntity> | null) =>
+    new EnderecoEntity({
+        cep: endereco?.cep ?? '',
+        logradouro: endereco?.logradouro ?? '',
+        complemento: endereco?.complemento ?? '',
+        numero: endereco?.numero ?? '',
+        bairro: endereco?.bairro ?? '',
+        municipio: endereco?.municipio ?? '',
+        codigo_municipio: endereco?.codigo_municipio ?? '',
+        codigo_pais: endereco?.codigo_pais ?? '',
+        nome_pais: endereco?.nome_pais ?? '',
+        uf: endereco?.uf ?? '',
+        telefone: endereco?.telefone ?? ''
+    });
+
+const buildNotaServicoPreparadaParaEmissao = (notaData: Partial<NfsEntity>) => {
+    const emptyNfse = createEmptyNfse();
+    const tomador = (notaData.tomador ?? {}) as Partial<DetalTomadorEntity>;
+    const contato = (tomador as any).contato ?? (tomador as any).email;
+
+    return new NfsEntity({
+        ...emptyNfse,
+        ...notaData,
+        prestador: new DetalPrestadorEntity({
+            ...emptyNfse.prestador,
+            ...(notaData.prestador ?? {}),
+            endereco: buildEnderecoParaEmissao(notaData.prestador?.endereco)
+        }),
+        tomador: new DetalTomadorEntity({
+            ...emptyNfse.tomador,
+            ...tomador,
+            contato: new ContatoEntity({
+                email: typeof contato === 'string' ? contato : contato?.email ?? ''
+            }),
+            endereco: buildEnderecoParaEmissao(tomador.endereco)
+        }),
+        servico: new DetalServiceEntity({
+            ...emptyNfse.servico,
+            ...(notaData.servico ?? {}),
+            valores: normalizeNfseServiceValores(notaData.servico?.valores)
+        })
+    });
+};
+
+export const emitirNotaServicoPreparada = async (
+    prepararNfs: PrepararNfs,
+    msgs: any,
+    router: AppRouterInstance
+): Promise<CreatedNotaServicoResult> => {
+    const preparedResponse = await prepararNotaServico(prepararNfs, msgs);
+    const nfse = preparedResponse?.dados_emissao?.nfse ?? preparedResponse?.nfse ?? preparedResponse;
+
+    if (!nfse || typeof nfse !== 'object') {
+        return {
+            wasCreated: false,
+            redirected: false
+        };
+    }
+
+    // O fluxo convencional converte a resposta do preparo em entidades antes de
+    // emitir. A emissao rapida precisa da mesma normalizacao para preservar os
+    // campos aninhados e valores que o endpoint /nfse espera.
+    const notaServicoPreparada = buildNotaServicoPreparadaParaEmissao(nfse as Partial<NfsEntity>);
+
+    return createdNotaServico(notaServicoPreparada, msgs, router, true);
 };
 export const createdNotaServico = async (nfs: NfsEntity, msgs: any, router: AppRouterInstance, redirectAfterSave = true): Promise<CreatedNotaServicoResult> => {
     try {

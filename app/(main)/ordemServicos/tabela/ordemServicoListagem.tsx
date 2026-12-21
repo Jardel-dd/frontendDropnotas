@@ -3,6 +3,7 @@
 import './style.css';
 import LoadingScreen from '@/app/loading';
 import { Button } from 'primereact/button';
+import { Checkbox } from 'primereact/checkbox';
 import { Skeleton } from 'primereact/skeleton';
 import { confirmDialog } from 'primereact/confirmdialog';
 import { Messages } from '@/app/components/messages/GlobalMessages';
@@ -13,7 +14,8 @@ import { ServiceOrderEntity } from '@/app/entity/ServiceOrderEntity';
 import { useIsDesktop, useIsMobile } from '@/app/components/responsiveCelular/responsive';
 import { useContext, useRef } from 'react';
 import { highlightSearchTerm } from '@/app/components/dataTableComponent/types/types';
-import { DataTableComponent, editButton } from '@/app/components/dataTableComponent/DataTableComponent';
+import { editButton } from '@/app/components/dataTableComponent/DataTableComponent';
+import { DataTableSelectable } from '@/app/components/dataTableComponent/dataTableSelectAll';
 import { useRouter } from 'next/navigation';
 import { usePermissions } from '@/app/routes/permissoes';
 
@@ -25,7 +27,11 @@ export function  ListarOrdemServico({
     onDelete,
     mobileLoadMoreVisible = false,
     mobileLoadMoreLoading = false,
-    onMobileLoadMore
+    onMobileLoadMore,
+    selectionEnabled = false,
+    selectionStatus,
+    selectedOrdensServico = [],
+    onSelectedOrdensServicoChange
 }: {
     listPaginationOrdemServico: Record<string, any>;
     loading: boolean;
@@ -35,6 +41,10 @@ export function  ListarOrdemServico({
     mobileLoadMoreVisible?: boolean;
     mobileLoadMoreLoading?: boolean;
     onMobileLoadMore?: () => void | Promise<void>;
+    selectionEnabled?: boolean;
+    selectionStatus?: string;
+    selectedOrdensServico?: ServiceOrderEntity[];
+    onSelectedOrdensServicoChange?: (ordens: ServiceOrderEntity[]) => void;
 }) {
     const isDesktop = useIsDesktop();
     const isMobile = useIsMobile();
@@ -44,6 +54,51 @@ export function  ListarOrdemServico({
     const { layoutConfig } = useContext(LayoutContext);
     const isDarkMode = layoutConfig.colorScheme === 'dark';
     const ordensServico = listPaginationOrdemServico?.content ?? [];
+    const normalizeStatus = (status?: string) =>
+        status
+            ?.trim()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toUpperCase() ?? '';
+    const statusSelecionavel = normalizeStatus(selectionStatus);
+    const isOrdemElegivelParaEmissao = (ordem: ServiceOrderEntity) =>
+        ['FINALIZADA', 'ORCADA'].includes(statusSelecionavel) &&
+        normalizeStatus(ordem.status) === statusSelecionavel;
+    const selectableOrdensServico = selectionEnabled ? ordensServico.filter(isOrdemElegivelParaEmissao) : [];
+    const isSelected = (ordem: ServiceOrderEntity) => selectedOrdensServico.some((selected) => selected.id === ordem.id);
+    const toggleSelection = (ordem: ServiceOrderEntity, checked: boolean) => {
+        if (!onSelectedOrdensServicoChange || !isOrdemElegivelParaEmissao(ordem)) return;
+        onSelectedOrdensServicoChange(checked
+            ? (isSelected(ordem) ? selectedOrdensServico : [...selectedOrdensServico, ordem])
+            : selectedOrdensServico.filter((selected) => selected.id !== ordem.id));
+    };
+    const allSelectableOrdensSelected =
+        selectableOrdensServico.length > 0 && selectableOrdensServico.every(isSelected);
+    const toggleAllSelectableOrdens = (checked: boolean) => {
+        if (!onSelectedOrdensServicoChange || selectableOrdensServico.length === 0) return;
+
+        if (!checked) {
+            onSelectedOrdensServicoChange(
+                selectedOrdensServico.filter(
+                    (selected) =>
+                        !selectableOrdensServico.some(
+                            (ordem: ServiceOrderEntity) => ordem.id === selected.id
+                        )
+                )
+            );
+            return;
+        }
+
+        onSelectedOrdensServicoChange([
+            ...selectedOrdensServico.filter(
+                (selected) =>
+                    !selectableOrdensServico.some(
+                        (ordem: ServiceOrderEntity) => ordem.id === selected.id
+                    )
+            ),
+            ...selectableOrdensServico
+        ]);
+    };
     const listLoadingShellStyle = {
         position: 'relative' as const,
         display: 'flex',
@@ -114,32 +169,20 @@ export function  ListarOrdemServico({
                 {isDesktop && (
                     <>
                         <div style={listLoadingShellStyle}>
-                            <DataTableComponent<ServiceOrderEntity>
-                                value={ordensServico}
-                                loading={false}
-                                totalRecords={listPaginationOrdemServico?.size ?? 0}
-                                expandedRows={false}
-                                setExpandedRows={() => {}}
-                                rowExpansionTemplate={() => null}
-                                expandButtonTemplate={() => null}
+                            <DataTableSelectable<ServiceOrderEntity>
+                                data={ordensServico}
+                                selected={selectionEnabled ? selectedOrdensServico : []}
+                                onSelectionChange={(ordens) => {
+                                    if (selectionEnabled) {
+                                        onSelectedOrdensServicoChange?.(ordens);
+                                    }
+                                }}
+                                dataKey="id"
+                                loading={loading}
                                 isDarkMode={isDarkMode}
-                                searchTerm={searchTerm}
-                                editButtonTemplate={
-                                    permissaoOrdemServico.update
-                                        ? (rowData) =>
-                                              editButton(
-                                                  rowData,
-                                                  '/ordemServicos/created',
-                                                  router
-                                              )
-                                        : undefined
-                                }
-                                toggleStatusOrDeleteButtonTemplate={
-                                    permissaoOrdemServico.delete
-                                        ? (rowData) => deleteButtonTemplate(rowData)
-                                        : undefined
-                                }
-                                showExpandButton={false}
+                                minWidth="50rem"
+                                showSelection={selectionEnabled}
+                                isRowSelectable={isOrdemElegivelParaEmissao}
                                 columns={[
                                     {
                                         field: 'numero',
@@ -280,16 +323,23 @@ export function  ListarOrdemServico({
                                             )
                                     }
                                 ]}
-                                listarInativos={listarInativos}
+                                extraActionsTemplate={
+                                    permissaoOrdemServico.update || permissaoOrdemServico.delete
+                                        ? (rowData) => (
+                                              <>
+                                                  {permissaoOrdemServico.update &&
+                                                      editButton(
+                                                          rowData,
+                                                          '/ordemServicos/created',
+                                                          router
+                                                      )}
+                                                  {permissaoOrdemServico.delete &&
+                                                      deleteButtonTemplate(rowData)}
+                                              </>
+                                          )
+                                        : undefined
+                                }
                             />
-                            {loading && (
-                                <div style={listLoadingOverlayStyle}>
-                                    <LoadingScreen
-                                        loadingText="Carregando Ordens de Servicos..."
-                                        fullScreen={false}
-                                    />
-                                </div>
-                            )}
                         </div>
                     </>
                 )}
@@ -302,6 +352,20 @@ export function  ListarOrdemServico({
                             </div>
                             ) : (
                                 <>
+                                {selectableOrdensServico.length > 0 && (
+                                    <div className="ordem-servico-mobile-select-all">
+                                        <Checkbox
+                                            inputId="selecionar-todas-ordens-mobile"
+                                            checked={allSelectableOrdensSelected}
+                                            onChange={(event) =>
+                                                toggleAllSelectableOrdens(Boolean(event.checked))
+                                            }
+                                        />
+                                        <label htmlFor="selecionar-todas-ordens-mobile">
+                                            Selecionar todas
+                                        </label>
+                                    </div>
+                                )}
                                 {ordensServico.map((ordem: ServiceOrderEntity) => {
                                     const isStatusInactive = ordem.ativo === false;
                                     const hasActions =
@@ -313,6 +377,14 @@ export function  ListarOrdemServico({
                                             className="ordem-servico-mobile-card"
                                         >
                                             <div className="ordem-servico-mobile-card-top">
+                                                {selectionEnabled && (
+                                                    <Checkbox
+                                                        inputId={`ordem-servico-${ordem.id}`}
+                                                        checked={isSelected(ordem)}
+                                                        disabled={!isOrdemElegivelParaEmissao(ordem)}
+                                                        onChange={(event) => toggleSelection(ordem, Boolean(event.checked))}
+                                                    />
+                                                )}
                                                 <div className="ordem-servico-mobile-card-summary-grid">
                                                     <div className="ordem-servico-mobile-card-detail">
                                                         <span className="ordem-servico-mobile-card-label">

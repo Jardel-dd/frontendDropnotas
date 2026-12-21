@@ -174,8 +174,38 @@ export const createdOrdemServico = async (
     setEmitirOS: React.Dispatch<React.SetStateAction<ServiceOrderEntity>>,
     redirectAfterSave: boolean,
     router: AppRouterInstance,
-    msgs: any
+    msgs: any,
+    ordemServicoId?: string | null
 ) => {
+    type OrdemServicoPayload = {
+        numero: number;
+        descricao: string;
+        consideracoes_finais: string;
+        data_hora_inicio: string;
+        data_hora_prevista: string;
+        data_hora_conclusao: string;
+        orcar: boolean;
+        observacao_servico: string;
+        observacao_interna: string;
+        id_vendedor: number;
+        id_cliente: number;
+        id_empresa: number;
+        servicos: Array<{
+            id_servico: number;
+            descricao: string;
+            descricao_completa: string;
+            codigo: string;
+            quantidade: number;
+            valor_servico: number;
+            valor_desconto: number;
+        }>;
+        formas_recebimento: Array<{
+            id_forma_recebimento: number;
+            valor_recebido: number;
+            valor_taxa: number;
+            percentual_taxa: number;
+        }>;
+    };
     const toISO = (d?: Date | string | null): string => {
         if (!d) return new Date().toISOString();
         const dt = d instanceof Date ? d : new Date(d);
@@ -183,15 +213,28 @@ export const createdOrdemServico = async (
     };
 
     const num = (v: unknown, fallback = 0): number => {
-        const n = typeof v === 'string' ? Number((v as string).replace(',', '.')) : Number(v);
+        const normalized =
+            typeof v === 'string'
+                ? v
+                      .trim()
+                      .replace(/[^\d,.-]/g, '')
+                      .replace(/\.(?=\d{3}(?:\D|$))/g, '')
+                      .replace(',', '.')
+                : v;
+        const n = Number(normalized);
         return Number.isFinite(n) ? n : fallback;
     };
     const servicoFromState: any = (ordemServico as any).servicos;
     const servicoObjState = Array.isArray(servicoFromState) ? servicoFromState[0] : servicoFromState;
-    const baseServico = selectedServico ?? servicoObjState ?? null;
+    const baseServico = servicoObjState ?? selectedServico ?? null;
+    const servicoSelecionado = selectedServico ?? servicoObjState ?? null;
     const formaArrFromState: any[] = (ordemServico as any).formas_recebimento;
     const formaObjFromState: any = (ordemServico as any).forma_recebimento;
-    const baseForma = selectedFormaPagamento ?? (Array.isArray(formaArrFromState) ? formaArrFromState[0] : formaObjFromState) ?? null;
+    const baseForma =
+        (Array.isArray(formaArrFromState) ? formaArrFromState[0] : formaObjFromState) ??
+        selectedFormaPagamento ??
+        null;
+    const formaSelecionada = selectedFormaPagamento ?? baseForma;
     const newErrors: Record<string, string> = {};
     if (!selectedEmpresa && !ordemServico.id_empresa) newErrors.selectedEmpresa = 'Selecione a empresa.';
     if (!selectedCliente && !ordemServico.id_cliente) newErrors.selectedCliente = 'Selecione o cliente.';
@@ -209,31 +252,44 @@ export const createdOrdemServico = async (
         });
         return;
     }
-    const servicos = baseServico
+    const servicos = baseServico && servicoSelecionado
         ? [
               {
-                  id_servico: num((baseServico as any).id_servico ?? (baseServico as any).id, 0),
-                  descricao: (baseServico as any).descricao ?? '',
-                  descricao_completa: (baseServico as any).descricao_completa ?? '',
-                  codigo: (baseServico as any).codigo ?? '',
+                  id_servico: num((servicoSelecionado as any).id ?? (servicoSelecionado as any).id_servico, 0),
+                  descricao: (baseServico as any).descricao ?? (servicoSelecionado as any).descricao ?? '',
+                  descricao_completa: (baseServico as any).descricao_completa ?? (servicoSelecionado as any).descricao_completa ?? '',
+                  codigo: (baseServico as any).codigo ?? (servicoSelecionado as any).codigo ?? '',
                   quantidade: num((baseServico as any).quantidade, 0),
                   valor_servico: num((baseServico as any).valor_servico, 0),
                   valor_desconto: num((baseServico as any).valor_desconto, 0)
               }
           ]
         : [];
-    const formas_recebimento = baseForma
+    const totalOrdemServico = Number(
+        Math.max(
+            0,
+            servicos.reduce(
+                (total, servico) =>
+                    total + servico.quantidade * servico.valor_servico - servico.valor_desconto,
+                0
+            )
+        ).toFixed(2)
+    );
+    const valorRecebidoInformado = num((baseForma as any)?.valor_recebido, 0);
+    const formas_recebimento = baseForma && formaSelecionada
         ? [
               {
-                  id_forma_recebimento: num((baseForma as any).id_forma_recebimento ?? (baseForma as any).id, 0),
-                  valor_recebido: num((baseForma as any).valor_recebido, 0),
+                  id_forma_recebimento: num((formaSelecionada as any).id ?? (formaSelecionada as any).id_forma_recebimento, 0),
+                  // A tela não solicita um valor de recebimento separado. Para uma O.S.
+                  // com uma única forma de pagamento, ele precisa cobrir o total calculado.
+                  valor_recebido: Math.max(valorRecebidoInformado, totalOrdemServico),
                   valor_taxa: num((baseForma as any).valor_taxa, 0),
                   percentual_taxa: num((baseForma as any).percentual_taxa, 0)
               }
           ]
         : [];
 
-    const OrdemServicoData = {
+    const OrdemServicoData: OrdemServicoPayload = {
         numero: num(ordemServico.numero, 0),
         descricao: ordemServico.descricao ?? '',
         consideracoes_finais: ordemServico.consideracoes_finais ?? '',
@@ -243,30 +299,44 @@ export const createdOrdemServico = async (
         orcar: !!ordemServico.orcar,
         observacao_servico: ordemServico.observacao_servico ?? '',
         observacao_interna: ordemServico.observacao_interna ?? '',
-        id_vendedor: num(selectedVendedor?.id ?? (ordemServico as any).id_vendedor, 0),
+        id_vendedor: num(selectedVendedor?.id ?? ordemServico.id_vendedor, 0),
         id_cliente: num(selectedCliente?.id ?? (ordemServico as any).id_cliente, 0),
         id_empresa: num(selectedEmpresa?.id ?? (ordemServico as any).id_empresa, 0),
         servicos,
         formas_recebimento
     };
+    const parsedOrdemServicoId = Number(ordemServicoId ?? ordemServico.id);
+    const isEditing = Number.isInteger(parsedOrdemServicoId) && parsedOrdemServicoId > 0;
+    const payload = isEditing
+        ? {
+              ...OrdemServicoData,
+              id: parsedOrdemServicoId,
+              versao: num(ordemServico.versao, 0)
+          }
+        : OrdemServicoData;
+
     try {
-        const resp = await api.post('/ordem-servico', OrdemServicoData);
+        const resp = isEditing
+            ? await api.put('/ordem-servico', payload)
+            : await api.post('/ordem-servico', payload);
         const created = new ServiceOrderEntity(resp.data?.ordemServico ?? resp.data);
         msgs.current?.show({
             severity: 'success',
             summary: 'Sucesso:',
-            detail: 'Ordem de Serviço cadastrada com sucesso!'
+            detail: isEditing
+                ? 'Ordem de Serviço atualizada com sucesso!'
+                : 'Ordem de Serviço cadastrada com sucesso!'
         });
-        console.log('Payload enviado:', OrdemServicoData);
+        console.log('Payload enviado:', payload);
         if (redirectAfterSave) {
             router.push('/ordemServicos');
         }
         setEmitirOS(created);
         return created;
     } catch (error: any) {
-        console.group('Erro ao criar OS');
+        console.group(isEditing ? 'Erro ao atualizar OS' : 'Erro ao criar OS');
         console.error('Erro completo:', error);
-        console.log(' Payload enviado:', OrdemServicoData);
+        console.log(' Payload enviado:', payload);
         if (error?.response) {
             const { status, data } = error.response;
             if (data?.errors && typeof data.errors === 'object') {
@@ -277,7 +347,7 @@ export const createdOrdemServico = async (
             msgs.current?.show({
                 severity: 'error',
                 summary: `Atenção: ${status}`,
-                detail: data?.mensagem || 'Erro ao cadastrar a Ordem de Serviço.',
+                detail: data?.message ?? data?.mensagem ?? 'Erro ao cadastrar a Ordem de Serviço.',
                 life: 6000
             });
         } else {
@@ -313,6 +383,7 @@ type OrdemServicoFormaRecebimentoResponse = {
 
 type OrdemServicoResponse = {
     id?: number | null;
+    versao?: number | null;
     numero?: number | null;
     ativo?: boolean;
     status?: string | null;
@@ -354,6 +425,7 @@ const mapOrdemServicoResponseToForm = (ordemServico: OrdemServicoResponse) => {
 
     return new ServiceOrderEntity({
         id: ordemServico.id ?? 0,
+        versao: ordemServico.versao ?? 0,
         numero: ordemServico.numero ?? 0,
         ativo: ordemServico.ativo ?? true,
         status: ordemServico.status ?? '',

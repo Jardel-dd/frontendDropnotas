@@ -3,6 +3,7 @@ import { DetalServiceOSEntity } from './ServiceEntity';
 
 export class ServiceOrderEntity {
     id!: number;
+    versao?: number;
     numero!: number;
     ativo?: boolean;
     status?: string;
@@ -27,6 +28,7 @@ export class ServiceOrderEntity {
 
     constructor({
         id,
+        versao,
         numero,
         ativo,
         status,
@@ -50,6 +52,7 @@ export class ServiceOrderEntity {
         orcar
     }: {
         id?: number;
+        versao?: number;
         numero: number;
         ativo?: boolean;
         status?: string;
@@ -74,6 +77,7 @@ export class ServiceOrderEntity {
     }) {
         Object.assign(this, {
             id,
+            versao,
             numero,
             ativo,
             status,
@@ -99,6 +103,7 @@ export class ServiceOrderEntity {
     }
     copyWith({
         id,
+        versao,
         numero,
         ativo,
         status,
@@ -122,6 +127,7 @@ export class ServiceOrderEntity {
         orcar
     }: {
         id?: number;
+        versao?: number;
         numero?: number;
         ativo?: boolean;
         status?: string;
@@ -146,6 +152,7 @@ export class ServiceOrderEntity {
     }): ServiceOrderEntity {
         return new ServiceOrderEntity({
             id: id ?? this.id,
+            versao: versao ?? this.versao,
             numero: numero ?? this.numero,
             id_forma_pagamento: id_forma_pagamento ?? this.id_forma_pagamento,
             ativo: ativo ?? this.ativo,

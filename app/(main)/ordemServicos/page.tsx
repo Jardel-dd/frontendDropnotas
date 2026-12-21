@@ -1,5 +1,6 @@
 'use client';
 import dayjs from 'dayjs';
+import api from '@/app/services/api';
 import './styles.css';
 import './fotter.css';
 import '@/app/styles/styledGlobal.css';
@@ -83,7 +84,7 @@ const OrdemServicos: React.FC = () => {
     const [loading, setLoading] = useState(true);
     const [loadingMore, setLoadingMore] = useState(false);
     const [empresaFilterReady, setEmpresaFilterReady] = useState(false);
-    const { permissaoOrdemServico } = usePermissions();
+    const { permissaoOrdemServico, permissaoNfse } = usePermissions();
     const [searchTerm, setSearchTerm] = useState('');
     const [visible, setVisible] = useState<boolean>(false);
     const [emitirOS, setEmitirOS] = useState<ServiceOrderEntity>(
@@ -134,6 +135,8 @@ const OrdemServicos: React.FC = () => {
     const [selectedVendedor, setSelectedVendedor] = useState<VendedorEntity | null>(null);
     const [selectedStatusOrdemServico, setSelectedStatusOrdemServico] = useState<string>('');
     const [draftSelectedStatusOrdemServico, setDraftSelectedStatusOrdemServico] = useState<string>('');
+    const [selectedOrdensServico, setSelectedOrdensServico] = useState<ServiceOrderEntity[]>([]);
+    const [isEmittingSelectedOrdens, setIsEmittingSelectedOrdens] = useState(false);
     const [listPaginationOrdemServico, setListPaginationOrdemServico] = useState<Record<string, any>>(
         () => buildEmptyOrdemServicoPagination(resolvedPageSize)
     );
@@ -141,6 +144,8 @@ const OrdemServicos: React.FC = () => {
         listPaginationOrdemServico ?? buildEmptyOrdemServicoPagination(resolvedPageSize);
     const safePageable =
         safePagination.pageable ?? buildEmptyOrdemServicoPagination(resolvedPageSize).pageable;
+    const isEmissaoNfseFilterActive =
+        selectedStatusOrdemServico === 'FINALIZADA' || selectedStatusOrdemServico === 'ORCADA';
     const { debouncedSearch, searchNow } = useGenericSearch({
         setter: setEmitirOS,
         field: 'descricao',
@@ -344,6 +349,45 @@ const OrdemServicos: React.FC = () => {
             setLoadingMore(false);
         }
     };
+    const handleSelectedOrdensServicoChange = (ordens: ServiceOrderEntity[]) => {
+        const normalizeStatus = (status?: string) =>
+            status
+                ?.trim()
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .toUpperCase() ?? '';
+        const statusSelecionavel = normalizeStatus(selectedStatusOrdemServico);
+        setSelectedOrdensServico(
+            ordens.filter((ordem) => normalizeStatus(ordem.status) === statusSelecionavel)
+        );
+    };
+    const handleEmitirNfseDasOrdensSelecionadas = async () => {
+        if (selectedOrdensServico.length === 0 || isEmittingSelectedOrdens) return;
+
+        setIsEmittingSelectedOrdens(true);
+        try {
+            await api.post('/nfse/emitir-os', {
+                id_ordem_servico: selectedOrdensServico.map((ordem) => String(ordem.id))
+            });
+            msgs.current?.show({
+                severity: 'success',
+                summary: 'Emissão enviada',
+                detail: `${selectedOrdensServico.length} ordem(ns) de serviço enviada(s) para emissão de NFS-e.`,
+                life: 5000
+            });
+            setSelectedOrdensServico([]);
+            await handleListOrdemServico(0, searchTerm, listarInativos, selectedStatusOrdemServico, dateRange);
+        } catch {
+            msgs.current?.show({
+                severity: 'error',
+                summary: 'Atenção:',
+                detail: 'Não foi possível emitir as NFS-e das ordens de serviço selecionadas.',
+                life: 5000
+            });
+        } finally {
+            setIsEmittingSelectedOrdens(false);
+        }
+    };
     const handleSearchChange = (event: ChangeEvent<HTMLInputElement>) => {
         const value = event.target.value;
         setSearchTerm(value);
@@ -443,15 +487,13 @@ const OrdemServicos: React.FC = () => {
         setVisible(false);
     };
     const onPageChange = (event: PaginatorPageChangeEvent) => {
-        const selectedPage = event.page;
-        setListPaginationOrdemServico((prev) => ({
-            ...(prev ?? buildEmptyOrdemServicoPagination(resolvedPageSize)),
-            pageable: {
-                ...(prev?.pageable ?? buildEmptyOrdemServicoPagination(resolvedPageSize).pageable),
-                pageNumber: selectedPage
-            }
-        }));
-        handleListOrdemServico(selectedPage, searchTerm, listarInativos, selectedStatusOrdemServico, dateRange);
+        handleListOrdemServico(
+            event.page,
+            searchTerm,
+            listarInativos,
+            selectedStatusOrdemServico,
+            dateRange
+        );
     };
     useEffect(() => {
         if (hasRestoredEmpresaFilter.current) {
@@ -510,6 +552,11 @@ const OrdemServicos: React.FC = () => {
         hasLoadedInitialList.current = true;
         handleListOrdemServico(0, searchTerm, listarInativos, selectedStatusOrdemServico, dateRange);
     }, [dateRange, empresaFilterReady, handleListOrdemServico, listarInativos, searchTerm, selectedStatusOrdemServico]);
+    useEffect(() => {
+        if (!isEmissaoNfseFilterActive) {
+            setSelectedOrdensServico([]);
+        }
+    }, [isEmissaoNfseFilterActive]);
     const appliedFilterItems = [
         {
             label: 'Empresa',
@@ -530,6 +577,22 @@ const OrdemServicos: React.FC = () => {
         }
     ];
     const activeFilterCount = appliedFilterItems.filter((item) => item.value).length;
+    const renderEmitirOrdensSelecionadasButton = () => {
+        if (!isEmissaoNfseFilterActive || selectedOrdensServico.length === 0 || !permissaoNfse.create) {
+            return null;
+        }
+
+        return (
+            <Button
+                label={`Emitir ${selectedOrdensServico.length} NFS-e`}
+                icon="pi pi-send"
+                loading={isEmittingSelectedOrdens}
+                disabled={isEmittingSelectedOrdens}
+                onClick={handleEmitirNfseDasOrdensSelecionadas}
+                outlined
+            />
+        );
+    };
     return (
         <div className="w-full ordem-servicos-page">
             <Messages ref={msgs} className="custom-messages" />
@@ -616,6 +679,7 @@ const OrdemServicos: React.FC = () => {
                                                     />
                                                 </div>
                                             </FilterOverlay>
+                                            {renderEmitirOrdensSelecionadasButton()}
                                             {permissaoOrdemServico.create && (
                                                 <Button
                                                     label=""
@@ -656,6 +720,10 @@ const OrdemServicos: React.FC = () => {
                                 mobileLoadMoreVisible={hasMoreMobileContent(listPaginationOrdemServico)}
                                 mobileLoadMoreLoading={loadingMore}
                                 onMobileLoadMore={handleLoadMoreOrdemServico}
+                                selectionEnabled={isEmissaoNfseFilterActive}
+                                selectionStatus={selectedStatusOrdemServico}
+                                selectedOrdensServico={selectedOrdensServico}
+                                onSelectedOrdensServicoChange={handleSelectedOrdensServicoChange}
                             />
                         </div>
                     </div>
@@ -739,24 +807,33 @@ const OrdemServicos: React.FC = () => {
                                                 </div>
                                             </FilterOverlay>
                                         </div>
-                                        {permissaoOrdemServico.create && (
+                                        {(permissaoOrdemServico.create || selectedOrdensServico.length > 0) && (
                                             <div className="container-button-primary-novo">
-                                                <Button
-                                                    label="Novo"
-                                                    className="p-button-primary-novo"
-                                                    icon="pi pi-plus"
-                                                    onClick={async () => {
-                                                        try {
-                                                            const ordem = await preparar(msgs);
-                                                            if (ordem?.numero != null) {
-                                                                const queryParams = new URLSearchParams({
-                                                                    numero: ordem.numero.toString()
-                                                                });
-                                                                router.push(`/ordemServicos/created?${queryParams.toString()}`);
-                                                            }
-                                                        } catch (error) { }
-                                                    }}
-                                                />
+                                                {selectedOrdensServico.length > 0 && (
+                                                    <div className="p-2">
+                                                        {renderEmitirOrdensSelecionadasButton()}
+                                                    </div>
+                                                )}
+                                                {permissaoOrdemServico.create && (
+                                                    <div>
+                                                        <Button
+                                                            label="Novo"
+                                                            className="p-button-primary-novo"
+                                                            icon="pi pi-plus"
+                                                            onClick={async () => {
+                                                                try {
+                                                                    const ordem = await preparar(msgs);
+                                                                    if (ordem?.numero != null) {
+                                                                        const queryParams = new URLSearchParams({
+                                                                            numero: ordem.numero.toString()
+                                                                        });
+                                                                        router.push(`/ordemServicos/created?${queryParams.toString()}`);
+                                                                    }
+                                                                } catch (error) { }
+                                                            }}
+                                                        />
+                                                    </div>
+                                                )}
                                             </div>
                                         )}
                                 </div>
@@ -768,18 +845,24 @@ const OrdemServicos: React.FC = () => {
                                         searchTerm={searchTerm}
                                         listarInativos={listarInativos}
                                         onDelete={handleDeleteOrdemServico}
+                                        selectionEnabled={isEmissaoNfseFilterActive}
+                                        selectionStatus={selectedStatusOrdemServico}
+                                        selectedOrdensServico={selectedOrdensServico}
+                                        onSelectedOrdensServicoChange={handleSelectedOrdensServicoChange}
                                     />
                                 </div>
                             </div>
                             </div>
-                        </div>
-                        <div style={{ marginTop: 'auto' }}>
-                            <CustomPaginator
-                                first={safePageable.pageNumber * safePageable.pageSize}
-                                rows={resolvedPageSize}
-                                totalRecords={safePagination.totalElements}
-                                onPageChange={onPageChange}
-                            />
+                            <div className="ordem-servico-list-footer">
+                                <div className="ordem-servico-list-footer-paginator">
+                                    <CustomPaginator
+                                        first={safePageable.pageNumber * safePageable.pageSize}
+                                        rows={safePageable.pageSize ?? resolvedPageSize}
+                                        totalRecords={safePagination.totalElements}
+                                        onPageChange={onPageChange}
+                                    />
+                                </div>
+                            </div>
                         </div>
                 </>
             )}

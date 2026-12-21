@@ -14,7 +14,7 @@ import { DetalPrestadorEntity } from '@/app/entity/CompanyEntity';
 import NotaServico from '@/app/(main)/notaServico/emitirNfsE/nfse';
 import { Messages } from '@/app/components/messages/GlobalMessages';
 import { DatePicker } from '@/app/components/calendarComponent/datePicker';
-import { ContatoEntity, DetalTomadorEntity} from '@/app/entity/PessoaEntity';
+import { ContatoEntity, DetalTomadorEntity } from '@/app/entity/PessoaEntity';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { validateFieldsNotaServico } from '@/app/(main)/notaServico/controller/validation';
 import BTNPGCreatedAll from '@/app/components/buttonsComponent/btnCreatedAll/btn-created-all';
@@ -158,7 +158,7 @@ export function NotaServicoFields({
                     />
                 </div>
                 {mensagemRetornoCorrecao && (
-                   <div className="col-12 md:col-6 lg:col-6 nota-servico-return-message-wrapper">
+                    <div className="col-12 md:col-6 lg:col-6 nota-servico-return-message-wrapper">
                         <Message
                             severity="error"
                             text={mensagemRetornoCorrecao}
@@ -230,7 +230,6 @@ const NotaServicoFormContainer = forwardRef<NotaServicoFormRef, NotaServicoFormP
     });
     const [mensagemRetornoCorrecao, setMensagemRetornoCorrecao] = useState<string | null>(null);
     const [isBaseCalculoDirty, setIsBaseCalculoDirty] = useState(() => hasManualBaseCalculoValue(notaServico));
-
     const handleAllChanges = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement> | any, bloco: 'prestador' | 'tomador' | 'servico' = 'prestador', subBloco?: "contato") => {
         const id = e?.target?.id ?? e?.id;
         const value = e?.target?.value ?? e?.value ?? '';
