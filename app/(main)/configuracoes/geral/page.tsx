@@ -11,6 +11,20 @@ import BTNPGCreatedAll from '@/app/components/buttonsComponent/btnCreatedAll/btn
 import { updateStoredUserThemePreferences } from '@/app/utils/themePreferences';
 import { Messages } from '@/app/components/messages/GlobalMessages';
 
+type ThemeHttpLog = {
+    etapa: 'requisicao' | 'resposta';
+    method: 'PATCH';
+    endpoint: '/configuracao/cor';
+    authentication?: string;
+    valores_enviados?: {
+        esquema_cor: string;
+        usar_cor_primaria: boolean;
+    };
+    status?: number;
+    success?: boolean;
+    retorno?: unknown;
+};
+
 const AppConfig = () => {
     const { layoutConfig, setLayoutConfig } = useContext(LayoutContext);
     const { changeTheme } = useContext(PrimeReactContext);
@@ -18,6 +32,7 @@ const AppConfig = () => {
     const [isThemeChanging, setIsThemeChanging] = useState(false);
     const [loadingBtnSaveLayout, setLoadingBtnSaveLayout] = useState(false);
     const [selectedComponentTheme, setSelectedComponentTheme] = useState(layoutConfig.componentTheme);
+    const [themeHttpHistory, setThemeHttpHistory] = useState<ThemeHttpLog[]>([]);
     const msgs = useRef<Messages | null>(null);
 
     const componentThemes = [
@@ -98,9 +113,10 @@ const AppConfig = () => {
             componentTheme: layoutConfig.componentTheme,
             selectedComponentTheme,
             layoutTheme: layoutConfig.layoutTheme,
-            usar_cor_primaria: layoutConfig.colorScheme !== 'dark' && layoutConfig.layoutTheme === 'primaryColor'
+            usar_cor_primaria: layoutConfig.colorScheme !== 'dark' && layoutConfig.layoutTheme === 'primaryColor',
+            historico_http: themeHttpHistory
         });
-    }, [layoutConfig.colorScheme, layoutConfig.componentTheme, layoutConfig.layoutTheme, selectedComponentTheme]);
+    }, [layoutConfig.colorScheme, layoutConfig.componentTheme, layoutConfig.layoutTheme, selectedComponentTheme, themeHttpHistory]);
 
     const handleSave = async () => {
         try {
@@ -112,13 +128,44 @@ const AppConfig = () => {
                 esquema_cor: selectedComponentTheme,
                 usar_cor_primaria: usarCorPrimaria
             };
+            const themeHttpRequest: ThemeHttpLog = {
+                etapa: 'requisicao',
+                method: 'PATCH',
+                endpoint: '/configuracao/cor',
+                authentication: 'Bearer [token oculto]',
+                valores_enviados: payload
+            };
 
-            console.log('[Configuracoes/Geral] Salvando configuracao de cor no endpoint /configuracao/cor');
-            console.log('[Configuracoes/Geral] Payload enviado:', payload);
+            setThemeHttpHistory((history) => [...history, themeHttpRequest]);
+
+            console.info('[Tema] Salvando configuracao de cores', {
+                method: 'PATCH',
+                endpoint: '/configuracao/cor',
+                authentication: 'Bearer [token oculto] (inserido pelo cliente API)',
+                modo_atual: layoutConfig.colorScheme,
+                valores_enviados: payload
+            });
 
             const response = await api.patch('/configuracao/cor', payload);
+            const themeHttpResponse = {
+                etapa: 'resposta' as const,
+                method: 'PATCH' as const,
+                endpoint: '/configuracao/cor' as const,
+                status: response.status,
+                success: response.status === 200 || response.status === 204,
+                retorno: response.status === 204 ? '[sem conteudo]' : response.data
+            };
 
-            console.log('[Configuracoes/Geral] Resposta do backend:', response.status, response.data);
+            setThemeHttpHistory((history) => [...history, themeHttpResponse]);
+
+            console.info('[Tema] Resultado do salvamento de cores', {
+                ...themeHttpResponse,
+                tema_retorno: {
+                    tema_componente: response.data?.tema_componente ?? layoutConfig.colorScheme,
+                    esquema_cor: response.data?.esquema_cor ?? selectedComponentTheme,
+                    usar_cor_primaria: response.data?.usar_cor_primaria ?? usarCorPrimaria
+                },
+            });
 
             if (response.status === 204) {
                 msgs.current?.show({
@@ -141,6 +188,14 @@ const AppConfig = () => {
 
             console.log('[Configuracoes/Geral] Configuracao salva com sucesso.');
         } catch (error: any) {
+            setThemeHttpHistory((history) => [...history, {
+                etapa: 'resposta',
+                method: 'PATCH',
+                endpoint: '/configuracao/cor',
+                status: error.response?.status ?? 0,
+                success: false,
+                retorno: error.response?.data ?? error.message ?? '[falha sem resposta HTTP]'
+            }]);
             console.error('[Configuracoes/Geral] Erro ao salvar configuracao de cor:', error);
 
             if (error.response) {

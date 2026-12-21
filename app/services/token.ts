@@ -34,7 +34,6 @@ const authDebugBreakpoint = (event: string, details: Record<string, unknown> = {
         typeof window !== 'undefined' &&
         window.localStorage.getItem(AUTH_DEBUG_BREAKPOINT_STORAGE_KEY) === 'true'
     ) {
-        // Ative apenas durante a investigacao local: o breakpoint nunca e executado em producao.
         debugger;
     }
 };

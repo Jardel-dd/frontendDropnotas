@@ -3,7 +3,7 @@ import { Messages } from 'primereact/messages';
 import { saveRefreshToken, saveToken } from '@/app/services/token';
 import { UsuarioContaEntity } from '@/app/entity/UsuarioContaEntity';
 import { applyThemeLink, getThemePreferencesFromUser, updateStoredUserThemePreferences } from '@/app/utils/themePreferences';
-import { writeStoredUser } from '@/app/services/authStorage';
+import { writeCachedUserData, writeStoredUser } from '@/app/services/authStorage';
 
 export const authLogin = async (userConta: UsuarioContaEntity, msgs: React.RefObject<Messages | null>, router: any): Promise<boolean> => {
     try {
@@ -27,6 +27,7 @@ export const authLogin = async (userConta: UsuarioContaEntity, msgs: React.RefOb
                 esquema_cor: themePreferences.componentTheme
             });
             writeStoredUser(userData);
+            writeCachedUserData(userData);
             updateStoredUserThemePreferences({
                 colorScheme: themePreferences.colorScheme,
                 componentTheme: themePreferences.componentTheme

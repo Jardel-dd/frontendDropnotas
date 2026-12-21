@@ -24,9 +24,14 @@ const BtnDarkLigth = (_props: AppConfigProps) => {
             tema_componente: newColorScheme
         };
 
-        console.log('[BtnDarkLigth] Alternando tema. Atual:', previousColorScheme, 'Novo:', newColorScheme);
-        console.log('[BtnDarkLigth] Endpoint:', endpoint);
-        console.log('[BtnDarkLigth] Payload enviado:', payload);
+        console.info('[Tema] Alternando modo de cores', {
+            method: 'PATCH',
+            endpoint,
+            authentication: 'Bearer [token oculto] (inserido pelo cliente API)',
+            modo_anterior: previousColorScheme,
+            modo_escolhido: newColorScheme,
+            valores_enviados: payload
+        });
 
         applyThemeLink(newColorScheme, layoutConfig.componentTheme);
 
@@ -55,7 +60,16 @@ const BtnDarkLigth = (_props: AppConfigProps) => {
         try {
             const response = await api.patch(endpoint, payload);
 
-            console.log('[BtnDarkLigth] Resposta do backend:', response.status, response.data);
+            console.info('[Tema] Resultado da alternancia', {
+                status: response.status,
+                success: response.status === 200 || response.status === 204,
+                tema_retorno: {
+                    tema_componente: response.data?.tema_componente ?? newColorScheme,
+                    esquema_cor: response.data?.esquema_cor ?? layoutConfig.componentTheme,
+                    usar_cor_primaria: response.data?.usar_cor_primaria ?? null
+                },
+                retorno: response.status === 204 ? '[sem conteudo]' : response.data
+            });
             if (!userConta) {
                 console.warn('[BtnDarkLigth] userConta nao estava carregado. Apenas layout e localStorage foram atualizados.');
             }

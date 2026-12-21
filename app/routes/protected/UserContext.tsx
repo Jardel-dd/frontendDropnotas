@@ -3,7 +3,7 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import api from '@/app/services/api';
 import { UsuarioContaEntity } from '@/app/entity/UsuarioContaEntity';
 import { applyThemeLink, getThemePreferencesFromUser, updateStoredUserThemePreferences } from '@/app/utils/themePreferences';
-import { AUTH_STORAGE_KEYS, hasStoredAuthSession, readStoredUser, shouldSyncStoredUserOnReload, writeStoredUser } from '@/app/services/authStorage';
+import { AUTH_STORAGE_KEYS, hasStoredAuthSession, readCachedUserData, readStoredUser, writeCachedUserData, writeStoredUser } from '@/app/services/authStorage';
 
 interface UserContextType {
   userConta: UsuarioContaEntity | null;
@@ -459,6 +459,10 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
           .filter((field) => field.startsWith('perfil_usuario.'))
           .map((field) => field.replace('perfil_usuario.', ''));
 
+        // A resposta mais recente fica valida por 120 segundos na aba atual.
+        // No proximo F5, enquanto estiver valida, o bootstrap nao consulta o backend.
+        writeCachedUserData(syncedUser);
+
         // console.info('[UserContext] Usuario sincronizado apos refresh.', {
         //   userId: syncedUser.id,
         //   nome: syncedUser.nome,
@@ -531,7 +535,7 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try {
         const storedUser = readStoredUser();
         const hasPersistedAuthSession = hasStoredAuthSession();
-        const shouldRefreshStoredUser = shouldSyncStoredUserOnReload(storedUser?.id);
+        const cachedUser = readCachedUserData(storedUser?.id);
         const syncedStoredUser = storedUser
           ? buildSyncedUser(normalizeUserPayload(storedUser, storedUser), storedUser)
           : null;
@@ -553,6 +557,13 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
 
         if (syncedStoredUser) {
+          if (cachedUser) {
+            // O cache nao e renovado na leitura: apos 120 segundos a proxima
+            // inicializacao volta a consultar /usuario-conta/{id}.
+            setUserData(cachedUser);
+            return;
+          }
+
           userContaRef.current = syncedStoredUser;
 
           // console.info('[UserContext] Sessao encontrada. Priorizando /usuario-conta/{id} antes de popular a variavel global com os dados do usuario.', {

@@ -704,26 +704,42 @@
     min-height: 0;
 }
 
-/* Cadastro rápido de cliente/fornecedor: o diálogo acompanha o conteúdo curto. */
+/* Cadastro rápido de cliente/fornecedor: o formulário rola dentro de um diálogo de altura estável. */
 .nota-servico-pessoa-dialog.p-dialog {
-    height: fit-content !important;
-    max-height: calc(100dvh - 2rem);
+    display: flex;
+    flex-direction: column;
+    height: min(78vh, calc(100vh - 2rem)) !important;
+    max-height: min(78vh, calc(100vh - 2rem));
+    height: min(78dvh, calc(100dvh - 2rem)) !important;
+    max-height: min(78dvh, calc(100dvh - 2rem));
 }
 
 .nota-servico-pessoa-dialog .p-dialog-content {
-    flex: 0 1 auto;
-    height: auto !important;
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
     overflow: hidden;
 }
 
+.nota-servico-pessoa-dialog .p-dialog-content > div,
+.nota-servico-pessoa-dialog .p-dialog-content > div > div {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+}
+
 .nota-servico-pessoa-dialog .shared-form-dialog-layout {
-    height: auto;
+    height: 100%;
     max-height: none;
 }
 
 .nota-servico-pessoa-dialog .scrollable-container.shared-form-content {
-    flex: 0 1 auto;
-    max-height: calc(100dvh - 10rem);
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
 }
 
 .nota-servico-pessoa-dialog .StyleContainer-btn-Created {
