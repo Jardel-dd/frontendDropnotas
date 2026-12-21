@@ -666,13 +666,24 @@ const ContratoFormContainer = forwardRef<ContratoFormRef, ContratoFormProps>(
             validateContratoForm(updatedContrato);
         };
         const handleCompanyChange = (empresaSelecionada: CompanyEntity | null) => {
-            setSelectedCompany(empresaSelecionada);
-
-            if (empresaSelecionada) {
-                updateContratoField('id_empresa', empresaSelecionada.id);
+            if (empresaSelecionada?.id === selectedCompany?.id) {
+                return;
             }
 
-            clearErrors('selectedCompany');
+            setSelectedCompany(empresaSelecionada);
+            setSelectedService(null);
+            setSelectedPessoa([]);
+            setPessoa([]);
+            setReloadKeyServico((current) => current + 1);
+            setReloadKeyPessoa((current) => current + 1);
+            setContrato((current) =>
+                current.copyWith({
+                    id_empresa: empresaSelecionada?.id ?? null,
+                    id_servico: null,
+                    id_clientes_contrato: []
+                })
+            );
+            clearErrors('selectedCompany', 'selectedService', 'selectedPessoa');
         };
         const handleEmpresa = (updatedEmpresa: CompanyEntity) => {
             setEmpresa(updatedEmpresa);
@@ -722,9 +733,7 @@ const ContratoFormContainer = forwardRef<ContratoFormRef, ContratoFormProps>(
                     }
                 }
 
-                setSelectedCompany(empresaAtualizada);
-                updateContratoField('id_empresa', empresaAtualizada.id);
-                clearErrors('selectedCompany');
+                handleCompanyChange(empresaAtualizada);
                 setReloadKeyEmpresa((current) => current + 1);
             } finally {
                 closeEmpresaDialog();

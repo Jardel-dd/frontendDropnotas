@@ -6,6 +6,7 @@ import '@/app/styles/styledGlobal.css';
 import { IconReal } from '@/app/utils/icons/icons';
 import Input from '@/app/shared/include/input/input-all';
 import { CompanyEntity } from '@/app/entity/CompanyEntity';
+import { PessoaEntity } from '@/app/entity/PessoaEntity';
 import { ServiceEntity } from '@/app/entity/ServiceEntity';
 import Dropdown from '@/app/shared/include/dropdown/dropdown';
 import type { ContratoFieldsProps } from '../types/contratos';
@@ -20,15 +21,10 @@ import EmpresaDropdownField from '@/app/(main)/configuracoes/empresas/dropDown/e
 import { useIsDesktop, useIsMobile } from '@/app/components/responsiveCelular/responsive';
 import FormaPagamentoDropdownField from '@/app/(main)/cadastro/formaPagamento/dropDown/formaPagamento';
 import { fetchFilteredEmpresa, listTheEmpresa } from '../../configuracoes/empresas/controller/controller';
-import { fetchFilteredPessoa, listThePessoas } from '@/app/(main)/cadastro/pessoas/controller/controller';
 import CategoriaContratoDropdownField from '@/app/(main)/cadastro/categoriaContratos/dropDown/categoriaContratos';
 export type { ContratoFieldsProps, ContratoFormProps, ContratoFormRef, FormContratoCreatedProps } from '../types/contratos';
-import { fetchFilteredService, fetchServiceMobilePage, listTheService } from '../../cadastro/servicos/controller/controller';
 import { fetchFilteredCategoriaContrato, listTheCategoriaContrato } from '../../cadastro/categoriaContratos/controller/controller';
 import { fetchFilteredFormaPagamento, fetchFormaPagamentoMobilePage, listTheFormaPagamento } from '../../cadastro/formaPagamento/controller/controller';
-import { useQueryClient } from '@tanstack/react-query';
-
-const PESSOA_CONTRATO_MULTISELECT_CACHE_TIME_MS = 5 * 60 * 1000;
 
 const buildMobilePickerPageResult = <T,>(data: any) => {
     const items = Array.isArray(data?.content) ? (data.content as T[]) : Array.isArray(data) ? (data as T[]) : [];
@@ -167,17 +163,37 @@ export function ContratoRelacionamentosFields({
 >) {
     const isMobile = useIsMobile();
     const isDesktop = useIsDesktop();
-    const queryClient = useQueryClient();
-    const fetchAllPessoasWithCache = useCallback(
-        () =>
-            queryClient.fetchQuery({
-                queryKey: ['multiselect', 'contrato', 'pessoas', 'all', reloadKeyPessoa],
-                queryFn: listThePessoas,
-                staleTime: PESSOA_CONTRATO_MULTISELECT_CACHE_TIME_MS,
-                gcTime: PESSOA_CONTRATO_MULTISELECT_CACHE_TIME_MS
-            }),
-        [queryClient, reloadKeyPessoa]
-    );
+    const empresaId = selectedCompany?.id ?? contrato.id_empresa ?? null;
+    const getApiCollection = <T,>(data: any): T[] =>
+        Array.isArray(data?.content) ? data.content as T[] : Array.isArray(data) ? data as T[] : [];
+    const fetchPessoasDaEmpresa = useCallback(async () => {
+        if (!empresaId) return [];
+
+        const response = await api.get('/pessoa', { params: { id_empresa: empresaId } });
+        return getApiCollection<PessoaEntity>(response.data);
+    }, [empresaId]);
+    const fetchPessoasDaEmpresaFiltradas = useCallback(async (termo: string) => {
+        if (!empresaId) return [];
+
+        const response = await api.get('/pessoa', {
+            params: { id_empresa: empresaId, termo: termo || undefined }
+        });
+        return getApiCollection<PessoaEntity>(response.data);
+    }, [empresaId]);
+    const fetchServicosDaEmpresa = useCallback(async () => {
+        if (!empresaId) return [];
+
+        const response = await api.get('/servico', { params: { id_empresa: empresaId } });
+        return getApiCollection<ServiceEntity>(response.data);
+    }, [empresaId]);
+    const fetchServicosDaEmpresaFiltrados = useCallback(async (termo: string) => {
+        if (!empresaId) return [];
+
+        const response = await api.get('/servico', {
+            params: { id_empresa: empresaId, termo: termo || undefined }
+        });
+        return getApiCollection<ServiceEntity>(response.data);
+    }, [empresaId]);
     const fetchCompanyMobilePage = useCallback(async ({ searchTerm: termo, page, size }: { searchTerm: string; page: number; size: number }) => {
         const response = await api.get('/empresa', {
             params: {
@@ -200,6 +216,22 @@ export function ContratoRelacionamentosFields({
 
         return buildMobilePickerPageResult<CategoryContratosEntity>(response.data);
     }, []);
+    const fetchServicoDaEmpresaMobilePage = useCallback(async ({ searchTerm: termo, page, size }: { searchTerm: string; page: number; size: number }) => {
+        if (!empresaId) {
+            return { items: [], hasMore: false };
+        }
+
+        const response = await api.get('/servico', {
+            params: {
+                id_empresa: empresaId,
+                page,
+                size,
+                termo: termo || undefined
+            }
+        });
+
+        return buildMobilePickerPageResult<ServiceEntity>(response.data);
+    }, [empresaId]);
 
     return (
         <div className="grid formgrid">
@@ -232,7 +264,9 @@ export function ContratoRelacionamentosFields({
                             onAddClick={onAddServico}
                             onEditClick={onEditServico}
                             autoSelectSingle
-                            useCachedAllItems
+                            fetchAllItems={fetchServicosDaEmpresa}
+                            fetchFilteredItems={fetchServicosDaEmpresaFiltrados}
+                            disabled={!empresaId}
                             required
                         />
                     </div>
@@ -297,9 +331,9 @@ export function ContratoRelacionamentosFields({
                         <MobileSearchPicker<ServiceEntity>
                             selectedItem={selectedService}
                             onItemChange={onServiceChange}
-                            fetchAllItems={listTheService}
-                            fetchFilteredItems={fetchFilteredService}
-                            fetchItemsPage={fetchServiceMobilePage}
+                            fetchAllItems={fetchServicosDaEmpresa}
+                            fetchFilteredItems={fetchServicosDaEmpresaFiltrados}
+                            fetchItemsPage={fetchServicoDaEmpresaMobilePage}
                             optionLabel="descricao"
                             optionValue="id"
                             topLabel="Serviço:"
@@ -308,6 +342,7 @@ export function ContratoRelacionamentosFields({
                             dialogTitle="Selecionar o Serviço"
                             hasError={!!errors.selectedService}
                             errorMessage={errors.selectedService}
+                            emptyMessage={empresaId ? 'Nenhum serviço encontrado para esta empresa.' : 'Selecione uma empresa primeiro.'}
                             onAddClick={onAddServico}
                             onEditClick={onEditServico}
                             autoLoadAndSelectSingle
@@ -360,6 +395,7 @@ export function ContratoRelacionamentosFields({
             )}
             <div className="col-12 lg:col-4">
                 <CustomMultiSelect
+                    key={`contrato-pessoa-${empresaId ?? 'sem-empresa'}-${reloadKeyPessoa}`}
                     hasError={!!errors.selectedPessoa}
                     errorMessage={errors.selectedPessoa}
                     selectedItems={selectedPessoa}
@@ -368,8 +404,8 @@ export function ContratoRelacionamentosFields({
                     options={pessoaOptions}
                     optionLabel="razao_social"
                     dataKey="id"
-                    fetchAllItems={fetchAllPessoasWithCache}
-                    fetchFilteredItems={fetchFilteredPessoa}
+                    fetchAllItems={fetchPessoasDaEmpresa}
+                    fetchFilteredItems={fetchPessoasDaEmpresaFiltradas}
                     reloadAllOnShow
                     initialSelectedValues={contrato.id_clientes_contrato ?? []}
                     showAddButton
