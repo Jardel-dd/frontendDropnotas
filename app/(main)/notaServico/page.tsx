@@ -7,6 +7,7 @@ import { InputText } from 'primereact/inputtext';
 import LoadingScreen from '@/app/loading';
 import { Dialog } from 'primereact/dialog';
 import { Button } from 'primereact/button';
+import { Checkbox } from 'primereact/checkbox';
 import { ConfirmDialog } from 'primereact/confirmdialog';
 import { ProgressBar } from 'primereact/progressbar';
 import { useRouter } from 'next/navigation';
@@ -72,6 +73,31 @@ import { remocaoCaractereFiltro } from '@/app/shared/removeCaracter/controller';
 
 const NOTA_SERVICO_EMPRESA_STORAGE_KEY = 'notaServico.selectedEmpresaId';
 const NOTA_SERVICO_REDIRECT_FEEDBACK_MASK_HIDE_DELAY_MS = 120;
+const NOTA_SERVICO_HIDE_AUTHORIZED_FEEDBACK_DATE_KEY = 'notaServico.hideAuthorizedFeedbackDate';
+
+const getCurrentLocalDateKey = () => {
+    const today = new Date();
+    const year = today.getFullYear();
+    const month = String(today.getMonth() + 1).padStart(2, '0');
+    const day = String(today.getDate()).padStart(2, '0');
+
+    return `${year}-${month}-${day}`;
+};
+
+const shouldHideAuthorizedFeedbackToday = () => {
+    if (typeof window === 'undefined') {
+        return false;
+    }
+
+    const today = getCurrentLocalDateKey();
+    const savedDate = window.localStorage.getItem(NOTA_SERVICO_HIDE_AUTHORIZED_FEEDBACK_DATE_KEY);
+
+    if (savedDate && savedDate !== today) {
+        window.localStorage.removeItem(NOTA_SERVICO_HIDE_AUTHORIZED_FEEDBACK_DATE_KEY);
+    }
+
+    return savedDate === today;
+};
 
 const NOTA_SERVICO_TOTAL_VALUE_PATHS = [
     'valorTotalNotas',
@@ -301,6 +327,7 @@ const NotaServico: React.FC = () => {
     const [showExportOptionsDialog, setShowExportOptionsDialog] = useState(false);
     const [exportFormat, setExportFormat] = useState<'PDF' | 'XML'>(getExportPdfProgressState().formato);
     const [showAuthorizedNotaDialog, setShowAuthorizedNotaDialog] = useState(false);
+    const [hideAuthorizedFeedbackToday, setHideAuthorizedFeedbackToday] = useState(false);
     const [pendingNotaServicoFeedback, setPendingNotaServicoFeedback] = useState<{
         displayMode?: 'toast' | 'inline';
         severity: 'success' | 'warn' | 'error';
@@ -1565,9 +1592,25 @@ const NotaServico: React.FC = () => {
             return;
         }
 
+        // A preferencia se aplica somente ao resumo de uma nota autorizada.
+        // Rejeicoes e outros retornos continuam sendo exibidos ao usuario.
+        if (feedback.notaAutorizada && shouldHideAuthorizedFeedbackToday()) {
+            return;
+        }
+
         setShowRedirectFeedbackMask(true);
         setPendingNotaServicoFeedback(feedback);
     }, []);
+    const handleHideAuthorizedFeedbackTodayChange = (checked: boolean) => {
+        setHideAuthorizedFeedbackToday(checked);
+
+        if (checked) {
+            window.localStorage.setItem(NOTA_SERVICO_HIDE_AUTHORIZED_FEEDBACK_DATE_KEY, getCurrentLocalDateKey());
+            return;
+        }
+
+        window.localStorage.removeItem(NOTA_SERVICO_HIDE_AUTHORIZED_FEEDBACK_DATE_KEY);
+    };
     useEffect(() => {
         if (loading || !pendingNotaServicoFeedback) {
             return;
@@ -2147,6 +2190,16 @@ const NotaServico: React.FC = () => {
                                     <strong className="nota-servico-authorized-dialog-value block text-xl">{formatAuthorizedNotaValue(authorizedNota?.total_valor_servico)}</strong>
                                 </div>
                             </div>
+                        </div>
+                        <div className="flex align-items-start gap-2">
+                            <Checkbox
+                                inputId="hide-authorized-nota-feedback-today"
+                                checked={hideAuthorizedFeedbackToday}
+                                onChange={(event) => handleHideAuthorizedFeedbackTodayChange(Boolean(event.checked))}
+                            />
+                            <label htmlFor="hide-authorized-nota-feedback-today" className="cursor-pointer text-sm line-height-3">
+                                Não exibir este resumo novamente hoje.
+                            </label>
                         </div>
                     </div>
                 </Dialog>
