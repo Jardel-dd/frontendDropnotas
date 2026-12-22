@@ -85,6 +85,7 @@ export const listOrdemServico = async (
         const params: any = {
             page: pagination.pageable.pageNumber,
             size: pagination.pageable.pageSize,
+            sort: 'numero,desc',
             ...mapDateRangeToParams(periodo)
         };
         if (termo) params.termo = termo;
